@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ project.name }} - Vulnora-AI report</title>
+  <style>
+    :root { --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --accent:#0f766e; }
+    body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color:var(--ink);
+           margin:0; padding:32px; max-width:1040px; line-height:1.5; }
+    h1 { font-size:26px; margin:0 0 4px; }
+    h2 { font-size:18px; margin:32px 0 8px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+    .sub { color:var(--muted); font-size:13px; margin-bottom:24px; }
+    table { border-collapse:collapse; width:100%; font-size:13px; }
+    th, td { text-align:left; padding:7px 9px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { background:#f9fafb; font-weight:600; }
+    .sev { font-weight:600; }
+    .sev-Critical { color:#7f1d1d; } .sev-High { color:#b91c1c; }
+    .sev-Medium { color:#b45309; } .sev-Low { color:#a16207; } .sev-Info { color:var(--muted); }
+    .note { background:#f9fafb; border-left:3px solid var(--accent); padding:10px 14px; font-size:13px; }
+    .finding { margin-bottom:22px; }
+    .finding h3 { font-size:15px; margin:0 0 4px; }
+    .meta { color:var(--muted); font-size:12px; margin-bottom:6px; }
+    code { background:#f3f4f6; padding:1px 4px; border-radius:3px; font-size:12px; }
+    footer { margin-top:36px; color:var(--muted); font-size:12px; }
+  </style>
+</head>
+<body>
+  <h1>{{ project.name }}</h1>
+  <div class="sub">Vulnora-AI assessment report &middot; generated {{ generated_at }} &middot; {{ summary.counts.findings }} findings</div>
+
+  <div class="note">
+    Every item in this report is evidence-backed. Items marked <code>suspected</code> or
+    <code>needs_validation</code> were not confirmed by an analyst. AI suggestions are
+    not findings and are stored as suggestions only.
+  </div>
+
+  <h2>Scope and inventory</h2>
+  <table>
+    <tr><th>Authorized root URLs</th><td>{{ project.roots | join(", ") }}</td></tr>
+    <tr><th>Pages crawled</th><td>{{ summary.counts.pages }}</td></tr>
+    <tr><th>JavaScript assets</th><td>{{ summary.counts.assets }}</td></tr>
+    <tr><th>Endpoints</th><td>{{ summary.counts.endpoints }}</td></tr>
+    <tr><th>Imported HTTP transactions</th><td>{{ summary.counts.transactions }}</td></tr>
+    <tr><th>Private networks allowed</th><td>{{ project.allow_private_networks }}</td></tr>
+  </table>
+
+  <h2>Findings by severity</h2>
+  <table>
+    <tr><th>Severity</th><th>Count</th></tr>
+    {% for severity in ["Critical", "High", "Medium", "Low", "Info"] %}
+    <tr><td class="sev sev-{{ severity }}">{{ severity }}</td><td>{{ summary.findings_by_severity.get(severity, 0) }}</td></tr>
+    {% endfor %}
+  </table>
+
+  <h2>Findings</h2>
+  {% for finding in findings %}
+  <div class="finding">
+    <h3>{{ finding.id }}. {{ finding.title }}</h3>
+    <div class="meta">
+      <span class="sev sev-{{ finding.severity }}">{{ finding.severity }}</span>
+      &middot; confidence {{ "%.2f"|format(finding.confidence) }}
+      &middot; status {{ finding.status }}
+      &middot; {{ finding.category }}
+      &middot; {{ finding.method }} <code>{{ finding.endpoint }}</code>
+      &middot; source {{ finding.source }}{% if finding.ai_generated %} (AI-assisted draft){% endif %}
+    </div>
+    <p>{{ finding.description }}</p>
+    {% if finding.impact %}<p><strong>Impact:</strong> {{ finding.impact }}</p>{% endif %}
+    {% if finding.remediation %}<p><strong>Remediation:</strong> {{ finding.remediation }}</p>{% endif %}
+    {% if finding.evidence %}
+    <p class="meta">Evidence: {{ finding.evidence | length }} artefact(s) stored with this project.</p>
+    {% endif %}
+  </div>
+  {% else %}
+  <p>No findings recorded yet.</p>
+  {% endfor %}
+
+  <footer>
+    Vulnora-AI &middot; evidence before conclusions &middot; active testing requires approval and explicit authorization.
+  </footer>
+</body>
+</html>

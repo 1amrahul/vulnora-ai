@@ -1,0 +1,29 @@
+# Vulnora-AI runtime and development dependencies
+# Python 3.12+ (tested on 3.12 - 3.15)
+
+# Backend API
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+
+# Dashboard
+streamlit>=1.33
+
+# Data layer
+SQLAlchemy>=2.0
+alembic>=1.13
+
+# HTTP client and HTML parsing
+httpx>=0.27
+beautifulsoup4>=4.12
+lxml>=5.2
+
+# Configuration and validation
+pydantic>=2.6
+pydantic-settings>=2.2
+
+# Reporting
+Jinja2>=3.1
+
+# Testing
+pytest>=8.1

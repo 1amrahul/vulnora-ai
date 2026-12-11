@@ -1,0 +1,54 @@
+services:
+  api:
+    build: .
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      VULNORA_DATABASE_URL: sqlite:////app/data/vulnora.db
+      VULNORA_ARTIFACT_DIR: /app/data/artifacts
+      VULNORA_REPORT_DIR: /app/data/reports
+      VULNORA_AI_MODE: ${VULNORA_AI_MODE:-local}
+      VULNORA_OLLAMA_HOST: http://ollama:11434
+      VULNORA_OLLAMA_MODEL: ${VULNORA_OLLAMA_MODEL:-llama3.1}
+      VULNORA_CLOUD_BASE_URL: ${VULNORA_CLOUD_BASE_URL:-}
+      VULNORA_CLOUD_API_KEY: ${VULNORA_CLOUD_API_KEY:-}
+      VULNORA_CLOUD_MODEL: ${VULNORA_CLOUD_MODEL:-}
+    volumes:
+      - vulnora-data:/app/data
+
+  dashboard:
+    build: .
+    command: streamlit run dashboard/app.py --server.address 0.0.0.0 --server.port 8501
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      VULNORA_API_URL: http://api:8000
+    depends_on:
+      - api
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ai"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+
+  lab-web:
+    build: .
+    profiles: ["lab"]
+    command: uvicorn lab.vulnerable_web.app:app --host 0.0.0.0 --port 8080
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  lab-llm:
+    build: .
+    profiles: ["lab"]
+    command: uvicorn lab.vulnerable_llm.app:app --host 0.0.0.0 --port 8081
+    ports:
+      - "127.0.0.1:8081:8081"
+
+volumes:
+  vulnora-data:
+  ollama:

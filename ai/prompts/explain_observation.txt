@@ -1,0 +1,13 @@
+Observation type: {kind}
+
+<UNTRIESTED_TARGET_CONTENT>
+{observation}
+</UNTRIESTED_TARGET_CONTENT>
+
+Explain this observation for a penetration tester.
+- Say what was observed and why it may matter.
+- Give at most three concrete follow-up tests, each safe and non-destructive.
+- Set confidence low when the observation is a candidate only.
+- State the limitations of this analysis.
+Return JSON with keys: title, summary, security_relevance, confidence,
+suggested_tests, limitations.
