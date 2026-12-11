@@ -18,6 +18,10 @@ import streamlit as st
 API_URL = os.environ.get("VULNORA_API_URL", "http://127.0.0.1:8000").rstrip("/")
 TIMEOUT = 30.0
 
+def _auth_headers() -> dict:
+    tok = st.session_state.get("vulnora_token", "")
+    return {"Authorization": f"Bearer {tok}"} if tok else {}
+
 SEVERITIES = ["Critical", "High", "Medium", "Low", "Info"]
 SEV_HEX = {
     "Critical": "#f43f5e",
@@ -59,7 +63,7 @@ st.markdown(f"<style>{_theme_css()}</style>", unsafe_allow_html=True)
 # ---------------------------------------------------------------------------
 def api_get(path: str):
     try:
-        response = httpx.get(f"{API_URL}{path}", timeout=TIMEOUT)
+        response = httpx.get(f"{API_URL}{path}", timeout=TIMEOUT, headers=_auth_headers())
         response.raise_for_status()
         return response.json()
     except httpx.HTTPStatusError as exc:
@@ -75,7 +79,7 @@ def api_get(path: str):
 
 def api_post(path: str, payload: dict | None = None, files=None):
     try:
-        response = httpx.post(f"{API_URL}{path}", json=payload, files=files, timeout=120.0)
+        response = httpx.post(f"{API_URL}{path}", json=payload, files=files, timeout=120.0, headers=_auth_headers())
         response.raise_for_status()
         return response.json()
     except httpx.HTTPStatusError as exc:
@@ -93,7 +97,7 @@ def api_post(path: str, payload: dict | None = None, files=None):
 
 def api_patch(path: str, payload: dict):
     try:
-        response = httpx.patch(f"{API_URL}{path}", json=payload, timeout=TIMEOUT)
+        response = httpx.patch(f"{API_URL}{path}", json=payload, timeout=TIMEOUT, headers=_auth_headers())
         response.raise_for_status()
         return response.json()
     except httpx.HTTPStatusError as exc:
@@ -323,13 +327,7 @@ def page_project_overview(project: dict) -> None:
                 st.success(f"Crawl job {job['id']} queued.")
     with qa2:
         if st.button("Run passive checks", width="stretch"):
-            result = api_post(
-                f"/api/projects/{project['id']}/passive-checks/run", {}
-            )
-            if result:
-                st.success(
-                    f"Passive checks complete: {result.get('findings_created', 0)} findings created."
-                )
+            st.info("Passive checks run automatically after a crawl, traffic import, or browser crawl. Start a crawl to refresh them.")
     with qa3:
         if st.button("Analyze JavaScript assets", width="stretch"):
             result = api_post(
@@ -392,6 +390,12 @@ def page_crawler(project: dict) -> None:
         if job:
             st.success(f"Crawl job {job['id']} queued.")
 
+    st.subheader("Browser crawl (Playwright)")
+    st.caption("Renders pages in Chromium, records network URLs and screenshots.")
+    if st.button("Start browser crawl"):
+        result = api_post(f"/api/projects/{project['id']}/browser-crawl", {"max_pages": 20, "wait_ms": 800})
+        if result:
+            st.success(f"Browser crawl job {result.get('job_id')} queued.")
     jobs = api_get(f"/api/projects/{project['id']}/crawl") or []
     st.subheader("Recent jobs")
     for job in jobs[:10]:
@@ -440,6 +444,23 @@ def page_traffic(project: dict) -> None:
             if result.get("errors"):
                 st.warning("\n".join(result["errors"][:10]))
 
+    st.subheader("OpenAPI import")
+    oa = st.file_uploader("OpenAPI JSON or YAML", type=["json", "yaml", "yml"], key="openapi")
+    if oa is not None and st.button("Import OpenAPI"):
+        files = {"file": (oa.name, oa.getvalue())}
+        result = api_post(f"/api/projects/{project['id']}/openapi/import", files=files)
+        if result:
+            st.success(f"OpenAPI: {result.get('operations', 0)} operations, {result.get('endpoints_created', 0)} endpoints.")
+            if result.get("errors"):
+                st.warning("\n".join(str(e) for e in result["errors"][:10]))
+    st.subheader("ZAP / Nuclei import")
+    ext = st.file_uploader("ZAP XML or Nuclei JSON/JSONL", type=["xml", "json", "txt"], key="extimport")
+    ext_src = st.radio("Source", ["zap", "nuclei"], horizontal=True)
+    if ext is not None and st.button("Import external report"):
+        files = {"file": (ext.name, ext.getvalue())}
+        result = api_post(f"/api/projects/{project['id']}/imports/{ext_src}", files=files)
+        if result:
+            st.success(f"Imported {result.get('imported', 0)}; {result.get('findings_created', 0)} findings created.")
     st.subheader("Imported transactions")
     st.dataframe(api_get(f"/api/projects/{project['id']}/traffic") or [], width="stretch")
 
@@ -474,6 +495,10 @@ def page_javascript(project: dict) -> None:
             )
             if result.get("skipped"):
                 st.caption(f"Skipped: {len(result['skipped'])}")
+    if st.button("Decode source maps"):
+        result = api_post(f"/api/projects/{project['id']}/javascript/source-maps", {})
+        if result:
+            st.success(f"Decoded {result.get('decoded', 0)} source map(s); {result.get('findings_created', 0)} findings created.")
     assets = api_get(f"/api/projects/{project['id']}/assets") or []
     rows = [
         {
@@ -588,6 +613,21 @@ def page_reports(project: dict) -> None:
             file_name=f"project_{project['id']}_report.json",
             mime="application/json",
         )
+    c_pdf, c_sarif = st.columns(2)
+    if c_pdf.button("Download PDF report"):
+        try:
+            r = httpx.get(f"{API_URL}/api/projects/{project['id']}/report.pdf", timeout=60.0, headers=_auth_headers())
+            if r.status_code == 200:
+                st.download_button("PDF ready", data=r.content, file_name=f"project_{project['id']}_report.pdf", mime="application/pdf")
+            else:
+                st.error(f"PDF failed: {r.text[:200]}")
+        except httpx.HTTPError as exc:
+            st.error(str(exc))
+    if c_sarif.button("Download SARIF"):
+        sarif = api_get(f"/api/projects/{project['id']}/report.sarif.json")
+        if sarif:
+            import json as _j
+            st.download_button("SARIF ready", data=_j.dumps(sarif, indent=2), file_name=f"project_{project['id']}.sarif.json", mime="application/json")
     st.markdown(
         f"[Open the HTML report]({API_URL}/api/projects/{project['id']}/report.html)"
     )
@@ -643,9 +683,122 @@ def page_audit(project: dict) -> None:
     st.dataframe(rows, width="stretch", hide_index=True)
 
 
+
+def page_approvals(project: dict) -> None:
+    page_header("Active-test approvals", project, caption="Active tests need an approved, unexpired record.")
+    kind = st.selectbox("Test kind", ["active_web", "bola", "llm_suite"])
+    target = st.text_input("Target (optional)", placeholder="https://example.com/api/v1/items/1")
+    if st.button("Request approval"):
+        row = api_post(f"/api/projects/{project['id']}/approvals", {"test_kind": kind, "target": target, "detail": {}})
+        if row:
+            st.success(f"Approval {row['id']} requested ({row['status']}).")
+    rows = api_get(f"/api/projects/{project['id']}/approvals") or []
+    st.dataframe(rows, width="stretch", hide_index=True)
+    if rows:
+        sel = st.selectbox("Decide approval", [r["id"] for r in rows], format_func=str)
+        decision = st.radio("Decision", ["approved", "rejected"], horizontal=True)
+        if st.button("Save decision"):
+            r2 = api_post(f"/api/projects/approvals/{sel}/decide", {"decision": decision, "note": ""})
+            if r2:
+                st.success(f"Approval {sel} is now {r2.get('status')}.")
+
+
+def page_active_tests(project: dict) -> None:
+    page_header("Active tests", project, caption="Run only with an approved record and active tests enabled.")
+    eps = api_get(f"/api/projects/{project['id']}/endpoints") or []
+    labels = {f"{e['method']} {e['path']} (#{e['id']})": e for e in eps}
+    if not labels:
+        st.info("Import traffic or crawl first so endpoints exist.")
+        return
+    choice = st.selectbox("Endpoint", list(labels))
+    ep = labels[choice]
+    tab_bola, tab_web, tab_llm = st.tabs(["BOLA (2 accounts)", "Active web", "LLM suite"])
+    with tab_bola:
+        ta = st.text_input("User A token", type="password", key="ta")
+        tb = st.text_input("User B token", type="password", key="tb")
+        if st.button("Run BOLA test"):
+            r = api_post(f"/api/projects/{project['id']}/tests/bola", {"endpoint_id": ep["id"], "user_a_token": ta, "user_b_token": tb, "a_headers": {}, "b_headers": {}})
+            if r:
+                st.json(r)
+    with tab_web:
+        param = st.text_input("Parameter", placeholder="id")
+        checks = st.multiselect("Checks", ["sqli", "xss", "ssrf"], default=["sqli", "xss", "ssrf"])
+        allow_sc = st.checkbox("Allow state-changing method (approved targets only)")
+        if st.button("Run active web tests"):
+            r = api_post(f"/api/projects/{project['id']}/tests/active-web", {"endpoint_id": ep["id"], "parameter": param, "checks": checks, "allow_state_change": allow_sc})
+            if r:
+                st.json(r)
+    with tab_llm:
+        base = st.text_input("LLM base URL", placeholder="http://127.0.0.1:8081")
+        if st.button("Run LLM suite"):
+            r = api_post(f"/api/projects/{project['id']}/tests/llm-suite", {"base_url": base, "cases": []})
+            if r:
+                st.json(r)
+
+
+def page_retest(project: dict) -> None:
+    page_header("Retest & schedules", project, caption="Snapshots compare findings between runs.")
+    c1, c2 = st.columns(2)
+    if c1.button("Create snapshot"):
+        r = api_post(f"/api/projects/{project['id']}/retest/snapshot", {})
+        if r:
+            st.success(f"Snapshot {r.get('id')}: {r.get('count')} keys.")
+    if c2.button("Compare retest"):
+        r = api_get(f"/api/projects/{project['id']}/retest/compare")
+        if r:
+            st.json(r)
+    st.divider()
+    name = st.text_input("Schedule name", placeholder="Nightly passive scan")
+    hours = st.number_input("Interval (hours)", min_value=1, max_value=8760, value=24)
+    if st.button("Create schedule"):
+        r = api_post(f"/api/projects/{project['id']}/schedules", {"name": name, "interval_hours": int(hours), "actions": ["crawl", "passive_checks", "javascript"], "is_enabled": True})
+        if r:
+            st.success(f"Schedule {r['id']} created; next run {r.get('next_run_at')}.")
+    rows = api_get(f"/api/projects/{project['id']}/schedules") or []
+    st.dataframe(rows, width="stretch", hide_index=True)
+
+
+def page_evidence(project: dict) -> None:
+    page_header("Evidence viewer", project, caption="Text previews are redacted before storage.")
+    rows = api_get(f"/api/projects/{project['id']}/evidence") or []
+    st.caption(f"{len(rows)} evidence item(s).")
+    for r in rows[:50]:
+        with st.expander(f"#{r['id']} {r.get('kind','')} — {str(r.get('summary',''))[:80]}"):
+            st.caption(f"Finding {r.get('finding_id')}: {r.get('finding_title','')}")
+            st.caption(r.get("artifact_path", ""))
+            if r.get("is_image"):
+                st.info("Image artifact (browser screenshot). Path shown above.")
+            elif r.get("content_preview"):
+                st.code(str(r["content_preview"])[:2000])
+            else:
+                st.caption("No preview available.")
+
+
+def _login_box() -> None:
+    with st.sidebar.expander("Sign in (only if auth is enabled)"):
+        u = st.text_input("Username", key="login_u")
+        pw = st.text_input("Password", type="password", key="login_p")
+        if st.button("Sign in"):
+            try:
+                r = httpx.post(f"{API_URL}/api/auth/login", json={"username": u, "password": pw}, timeout=15.0)
+                if r.status_code == 200:
+                    st.session_state["vulnora_token"] = r.json().get("token", "")
+                    st.sidebar.success(f"Signed in as {r.json().get('username')}")
+                    st.rerun()
+                else:
+                    st.sidebar.error("Login failed. Is auth enabled on the API?")
+            except httpx.HTTPError as exc:
+                st.sidebar.error(str(exc))
+        if st.session_state.get("vulnora_token"):
+            if st.button("Sign out"):
+                st.session_state["vulnora_token"] = ""
+                st.rerun()
+
 # ---------------------------------------------------------------------------
 # Layout
 # ---------------------------------------------------------------------------
+_login_box()
+
 st.sidebar.markdown("### 🛡️ Vulnora-AI")
 st.sidebar.caption("Authorized testing only")
 page = st.sidebar.radio(
@@ -662,6 +815,10 @@ page = st.sidebar.radio(
         "Reports",
         "Audit trail",
         "AI providers",
+        "Approvals",
+        "Active tests",
+        "Retest & schedules",
+        "Evidence",
     ],
 )
 st.sidebar.divider()
@@ -690,4 +847,8 @@ else:
             "Findings": page_findings,
             "Reports": page_reports,
             "Audit trail": page_audit,
+            "Approvals": page_approvals,
+            "Active tests": page_active_tests,
+            "Retest & schedules": page_retest,
+            "Evidence": page_evidence,
         }[page](project)

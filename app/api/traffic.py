@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app import services
+from app.auth import Principal, current_principal, require_writer
 from app.dependencies import service_call
 from app.schemas import AssetOut, EndpointOut, ImportResult, PageOut
 from database.models import Asset, Endpoint, HttpTransaction, Page
@@ -22,6 +23,7 @@ async def import_traffic(
     project_id: int,
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
+    principal: Principal = Depends(require_writer()),
 ) -> ImportResult:
     filename = (file.filename or "upload").lower()
     if not filename.endswith(ALLOWED_SUFFIXES):
@@ -43,7 +45,7 @@ async def import_traffic(
 
 
 @router.get("/{project_id}/traffic")
-def list_traffic(project_id: int, session: Session = Depends(get_session)) -> list[dict]:
+def list_traffic(project_id: int, session: Session = Depends(get_session), principal: Principal = Depends(current_principal)) -> list[dict]:
     rows = (
         session.query(HttpTransaction)
         .filter(HttpTransaction.project_id == project_id)
@@ -66,7 +68,7 @@ def list_traffic(project_id: int, session: Session = Depends(get_session)) -> li
 
 
 @router.get("/{project_id}/pages", response_model=list[PageOut])
-def list_pages(project_id: int, session: Session = Depends(get_session)) -> list[PageOut]:
+def list_pages(project_id: int, session: Session = Depends(get_session), principal: Principal = Depends(current_principal)) -> list[PageOut]:
     rows = (
         session.query(Page)
         .filter(Page.project_id == project_id)
@@ -78,7 +80,7 @@ def list_pages(project_id: int, session: Session = Depends(get_session)) -> list
 
 
 @router.get("/{project_id}/assets", response_model=list[AssetOut])
-def list_assets(project_id: int, session: Session = Depends(get_session)) -> list[AssetOut]:
+def list_assets(project_id: int, session: Session = Depends(get_session), principal: Principal = Depends(current_principal)) -> list[AssetOut]:
     rows = (
         session.query(Asset)
         .filter(Asset.project_id == project_id)
@@ -90,7 +92,7 @@ def list_assets(project_id: int, session: Session = Depends(get_session)) -> lis
 
 
 @router.get("/{project_id}/endpoints", response_model=list[EndpointOut])
-def list_endpoints(project_id: int, session: Session = Depends(get_session)) -> list[EndpointOut]:
+def list_endpoints(project_id: int, session: Session = Depends(get_session), principal: Principal = Depends(current_principal)) -> list[EndpointOut]:
     rows = (
         session.query(Endpoint)
         .filter(Endpoint.project_id == project_id)
@@ -102,5 +104,5 @@ def list_endpoints(project_id: int, session: Session = Depends(get_session)) -> 
 
 
 @router.post("/{project_id}/javascript/analyze")
-def analyze_javascript(project_id: int, session: Session = Depends(get_session)) -> dict:
+def analyze_javascript(project_id: int, session: Session = Depends(get_session), principal: Principal = Depends(require_writer())) -> dict:
     return service_call(services.analyze_project_javascript, session, project_id)

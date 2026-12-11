@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from engines.javascript.ast_parser import extract_ast_strings
 from engines.javascript.dependency_fingerprint import fingerprint
 from engines.javascript.endpoint_extractor import EndpointCandidate, extract_endpoints
+from engines.javascript.endpoint_extractor import extract_endpoints_from_ast
 from engines.javascript.secret_candidates import SecretCandidate, find_candidates
 from engines.javascript.source_sink import (
     PostMessageUsage,
@@ -30,6 +32,7 @@ class JsAnalysis:
     source_sinks: list[SourceSinkCandidate] = field(default_factory=list)
     postmessage: list[PostMessageUsage] = field(default_factory=list)
     dependencies: list[dict[str, str]] = field(default_factory=list)
+    ast_used: bool = False
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -41,6 +44,7 @@ class JsAnalysis:
             "source_sink_candidates": [s.as_dict() for s in self.source_sinks],
             "postmessage_usage": [p.as_dict() for p in self.postmessage],
             "dependencies": self.dependencies,
+            "ast_used": self.ast_used,
             "limitations": [
                 "Static analysis only. Candidates need analyst review.",
                 "String literals can hold framework routes, not live API endpoints.",
@@ -60,13 +64,20 @@ def collect_assets(scripts: list[str], inline_scripts: list[str], page_url: str)
 
 def analyze_asset(asset_url: str, source: str) -> JsAnalysis:
     source = source or ""
+    ast_strings = extract_ast_strings(source)
+    ast_used = bool(ast_strings)
+    if ast_strings:
+        endpoints = extract_endpoints_from_ast(ast_strings, source)
+    else:
+        endpoints = extract_endpoints(source)
     return JsAnalysis(
         asset_url=asset_url,
         size_bytes=len(source.encode("utf-8", errors="replace")),
-        endpoints=extract_endpoints(source),
+        endpoints=endpoints,
         secrets=find_candidates(source),
         source_maps=find_source_maps(source),
         source_sinks=find_source_sink_candidates(source),
         postmessage=find_postmessage_usage(source),
         dependencies=fingerprint(source),
+        ast_used=ast_used,
     )

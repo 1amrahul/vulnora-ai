@@ -16,11 +16,29 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
 from core.scope_manager import ScopeManager, ScopeViolation
+
+
+def _is_ip_literal(host: str) -> bool:
+    import ipaddress
+
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def _split_host_port(netloc: str, scheme: str) -> tuple[str, int]:
+    host = urlparse(f"//{netloc}").hostname or ""
+    port = urlparse(f"//{netloc}").port
+    if port is None:
+        port = 443 if (scheme or "https").lower() == "https" else 80
+    return host, port
 
 TEXT_CONTENT_HINTS = (
     "text/",

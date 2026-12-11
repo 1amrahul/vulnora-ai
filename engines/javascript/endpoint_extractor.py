@@ -144,3 +144,59 @@ def extract_endpoints(source: str, *, max_results: int = 500) -> list[EndpointCa
         if len(found) >= max_results:
             break
     return sorted(found.values(), key=lambda c: (-c.confidence, c.value))
+
+
+def extract_endpoints_from_ast(ast_strings, source: str, *, max_results: int = 500) -> list[EndpointCandidate]:
+    """Endpoint candidates from AST strings (esprima). Falls back gracefully:
+    returns [] when no AST strings match, so callers can use the lexer."""
+    found: dict[str, EndpointCandidate] = {}
+    lines = (source or "").splitlines()
+    for token in ast_strings:
+        value = (token.value or "").strip()
+        classified = _classify(value)
+        if classified is None:
+            continue
+        kind, base_confidence = classified
+        dynamic = bool(getattr(token, "dynamic", False)) or "${" in value or "{{" in value
+        confidence = base_confidence - (0.25 if dynamic else 0.0)
+        method = ""
+        ctx = (getattr(token, "context", "") or "").lower()
+        for verb in ("get", "post", "put", "patch", "delete", "head", "options"):
+            if ctx.endswith("." + verb) or ctx == verb:
+                method = verb.upper()
+                break
+        if ctx == "fetch" or ctx.endswith("fetch"):
+            method = method or "GET"
+        if not method:
+            option = METHOD_OPTION.search(source or "")
+            method = option.group(1).upper() if option else ""
+        line_text = lines[token.line - 1] if 1 <= token.line <= len(lines) else ""
+        context = line_text.strip()[:160]
+        existing = found.get(value)
+        if existing is not None:
+            if not existing.method_hint and method:
+                found[value] = EndpointCandidate(
+                    value=existing.value,
+                    kind=existing.kind,
+                    method_hint=method,
+                    line=existing.line,
+                    column=existing.column,
+                    confidence=max(existing.confidence, confidence),
+                    context=existing.context,
+                    dynamic=existing.dynamic,
+                )
+            continue
+        found[value] = EndpointCandidate(
+            value=value,
+            kind=kind,
+            method_hint=method,
+            line=token.line,
+            column=token.column,
+            confidence=max(confidence, 0.1),
+            context=context,
+            dynamic=dynamic,
+        )
+        if len(found) >= max_results:
+            break
+    return sorted(found.values(), key=lambda c: (-c.confidence, c.value))
+

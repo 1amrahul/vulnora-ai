@@ -846,6 +846,14 @@ def update_finding(
     return finding
 
 
+def finding_key(finding) -> str:
+    return "|".join([
+        (finding.title or "").strip().lower(),
+        (finding.endpoint or "").strip(),
+        (finding.method or "").upper(),
+    ])
+
+
 def assessment_summary(session: Session, project_id: int) -> dict[str, Any]:
     project = _project(session, project_id)
     findings = session.query(Finding).filter(Finding.project_id == project_id).all()

@@ -27,3 +27,9 @@ Jinja2>=3.1
 
 # Testing
 pytest>=8.1
+
+# Enhancements (v0.2)
+esprima>=4.0
+reportlab>=4.0
+playwright>=1.40
+PyYAML>=6.0

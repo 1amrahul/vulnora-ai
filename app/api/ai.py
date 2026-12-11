@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.auth import Principal, current_principal
 
 from ai.orchestrator import get_orchestrator
 from app.schemas import ExplainRequest
@@ -11,7 +13,7 @@ router = APIRouter(prefix="/api/ai", tags=["ai"])
 
 
 @router.get("/providers")
-def list_providers() -> dict:
+def list_providers(principal: Principal = Depends(current_principal)) -> dict:
     orchestrator = get_orchestrator()
     return {
         "mode": orchestrator.settings.ai_mode,
@@ -21,7 +23,7 @@ def list_providers() -> dict:
 
 
 @router.post("/explain")
-def explain(payload: ExplainRequest) -> dict:
+def explain(payload: ExplainRequest, principal: Principal = Depends(current_principal)) -> dict:
     orchestrator = get_orchestrator()
     result = orchestrator.explain(payload.kind, payload.observation, context=payload.context)
     if not result.get("ok"):

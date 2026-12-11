@@ -30,6 +30,26 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: int = 8000
 
+    # Security: auth is off by default for the local lab. Turn it on before
+    # the API is reachable from anyone else.
+    auth_enabled: bool = False
+    auth_secret: str = "dev-secret-change-me"
+    admin_username: str = "admin"
+    admin_password: str = "admin123"
+    token_ttl_seconds: int = 12 * 3600
+    approval_ttl_hours: int = 24
+
+    # Active tests (require an approved Approval row AND this flag)
+    active_tests_enabled: bool = False
+    active_test_timeout_seconds: float = 10.0
+
+    # Browser crawl (Playwright)
+    browser_crawl_enabled: bool = True
+    browser_timeout_seconds: float = 20.0
+
+    # Scheduler (in-process thread, checked every minute)
+    scheduler_enabled: bool = True
+
     # Data layer
     database_url: str = f"sqlite:///{(DATA_DIR / 'vulnora.db').as_posix()}"
     artifact_dir: Path = DATA_DIR / "artifacts"

@@ -59,6 +59,7 @@ class ScopeDecision:
     reason: str
     url: str = ""
     matched_rules: tuple[str, ...] = field(default_factory=tuple)
+    addresses: tuple[str, ...] = field(default_factory=tuple)
 
     def __bool__(self) -> bool:  # convenience for `if decision:`
         return self.allowed
@@ -173,14 +174,15 @@ class ScopeManager:
                     f"destination rejected: {destination.reason}",
                     url=normalized,
                     matched_rules=tuple(f"allow:{r.pattern}" for r in allows),
+                    addresses=destination.addresses,
                 )
-
-        return ScopeDecision(
-            True,
-            f"matches {allows[0].rule_type}:{allows[0].pattern}",
-            url=normalized,
-            matched_rules=tuple(f"allow:{r.pattern}" for r in allows),
-        )
+            return ScopeDecision(
+                True,
+                f"matches {allows[0].rule_type}:{allows[0].pattern}",
+                url=normalized,
+                matched_rules=tuple(f"allow:{r.pattern}" for r in allows),
+                addresses=destination.addresses,
+            )
 
     def is_in_scope(self, url: str, method: str = "GET") -> bool:
         return self.evaluate(url, method).allowed
