@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     admin_password: str = "admin123"
     token_ttl_seconds: int = 12 * 3600
     approval_ttl_hours: int = 24
+    login_max_attempts: int = 5  # failed tries per IP+username in the window
+    login_window_seconds: int = 15 * 60
+    # CORS: empty means same-origin only (the dashboard proxies via server-side
+    # calls). Comma-separated origins to allow, for example a hosted dashboard.
+    cors_allow_origins: str = ""
+    api_request_id_header: str = "X-Request-ID"
 
     # Active tests (require an approved Approval row AND this flag)
     active_tests_enabled: bool = False
@@ -53,6 +59,10 @@ class Settings(BaseSettings):
     # Data layer
     database_url: str = f"sqlite:///{(DATA_DIR / 'vulnora.db').as_posix()}"
     artifact_dir: Path = DATA_DIR / "artifacts"
+    # Run Alembic migrations on startup instead of create_all. Set true for
+    # production so schema changes are versioned. Default false keeps the
+    # local lab zero-setup (create_all + auto-add missing columns).
+    run_migrations_on_startup: bool = False
 
     # Crawler safety limits
     request_timeout_seconds: float = 10.0
@@ -64,7 +74,7 @@ class Settings(BaseSettings):
     max_assets_per_job: int = 300
     requests_per_second: float = 2.0
     max_concurrency: int = 2
-    user_agent: str = "Vulnora-AI/0.1 (authorized assessment)"
+    user_agent: str = "Vulnora-AI/0.3 (authorized assessment)"
     allow_private_networks: bool = False
 
     # AI providers

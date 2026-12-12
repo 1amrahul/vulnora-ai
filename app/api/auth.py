@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.auth import Principal, current_principal, get_signer, require_admin
@@ -19,6 +19,7 @@ from app.schemas import (
     UserOut,
 )
 from core.audit_logger import log_event
+from core.login_limiter import login_limiter
 from core.security import generate_api_key, hash_password, verify_password
 from database.models import ApiKey, User
 from database.session import get_session
@@ -27,8 +28,18 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 @router.post("/login", response_model=LoginOut)
-def login(payload: LoginRequest, session: Session = Depends(get_session)) -> LoginOut:
+def login(
+    payload: LoginRequest,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> LoginOut:
     settings = get_settings()
+    client_ip = request.client.host if request.client else "unknown"
+    if settings.auth_enabled and login_limiter.is_blocked(client_ip, payload.username):
+        raise HTTPException(
+            status_code=429,
+            detail="too many failed login attempts; try again later",
+        )
     user = session.query(User).filter(User.username == payload.username).first()
     if user is None:
         # First-run bootstrap: the configured admin can sign in once and the
@@ -47,10 +58,13 @@ def login(payload: LoginRequest, session: Session = Depends(get_session)) -> Log
             session.add(user)
             session.flush()
         else:
+            login_limiter.record_failure(client_ip, payload.username)
             raise HTTPException(status_code=401, detail="invalid username or password")
     elif not user.is_active or not verify_password(payload.password, user.password_hash):
+        login_limiter.record_failure(client_ip, payload.username)
         raise HTTPException(status_code=401, detail="invalid username or password")
 
+    login_limiter.record_success(client_ip, payload.username)
     user.last_login_at = datetime.now(timezone.utc)
     log_event(session, "auth.login", target=user.username, actor=user.username)
     session.commit()

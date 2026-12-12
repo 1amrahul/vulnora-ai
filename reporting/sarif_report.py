@@ -61,7 +61,7 @@ def build_sarif_report(session: Session, project_id: int) -> dict[str, Any]:
                 "tool": {
                     "driver": {
                         "name": "Vulnora-AI",
-                        "version": "0.2.0",
+                        "version": "0.3.0",
                         "informationUri": "https://github.com/1amrahul/vulnora-ai",
                         "rules": rules,
                     }

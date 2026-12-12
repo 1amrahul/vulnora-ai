@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api import ai, approvals, auth, crawl, enhancements, findings, projects, reports, traffic
+from app.http_middleware import SecurityHeadersMiddleware
 
 logging.basicConfig(
     level=logging.INFO,
@@ -25,13 +26,15 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Vulnora-AI",
-    version="0.2.0",
+    version="0.3.0",
     description=(
         "AI-assisted security testing platform for authorized web, API, JavaScript "
         "and LLM targets. Passive discovery is the default; active tests need approval."
     ),
     lifespan=lifespan,
 )
+
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(projects.router)
 app.include_router(crawl.router)
@@ -49,14 +52,22 @@ start_scheduler()
 
 
 @app.get("/health", tags=["system"])
-def health() -> dict[str, str]:
+def health() -> dict[str, object]:
     try:
         from core.job_manager import job_manager
 
-        worker = "running" if job_manager.is_running(0) or True else "idle"
-    except Exception:
+        worker = "running" if (job_manager.is_running(0) or job_manager.kill_switch_active) else "idle"
+        kill_switch = bool(job_manager.kill_switch_active)
+    except Exception:  # noqa: BLE001 - health must not fail on a status read
         worker = "unknown"
-    return {"status": "ok", "service": "vulnora-ai", "version": "0.2.0", "worker": worker}
+        kill_switch = False
+    return {
+        "status": "ok",
+        "service": "vulnora-ai",
+        "version": "0.3.0",
+        "worker": worker,
+        "kill_switch": kill_switch,
+    }
 
 
 

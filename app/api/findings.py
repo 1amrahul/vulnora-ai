@@ -19,13 +19,35 @@ def list_findings(
     project_id: int,
     severity: str | None = Query(default=None),
     status: str | None = Query(default=None),
+    limit: int | None = Query(default=None, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
     session: Session = Depends(get_session),
     principal: Principal = Depends(current_principal),
 ) -> list[FindingOut]:
     findings = service_call(
-        services.list_findings, session, project_id, severity=severity, status=status
+        services.list_findings,
+        session,
+        project_id,
+        severity=severity,
+        status=status,
+        limit=limit,
+        offset=offset,
     )
     return [FindingOut.model_validate(finding) for finding in findings]
+
+
+@router.get("/projects/{project_id}/findings/count")
+def count_findings(
+    project_id: int,
+    severity: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    session: Session = Depends(get_session),
+    principal: Principal = Depends(current_principal),
+) -> dict:
+    total = service_call(
+        services.count_findings, session, project_id, severity=severity, status=status
+    )
+    return {"project_id": project_id, "count": total}
 
 
 @router.patch("/findings/{finding_id}", response_model=FindingOut)

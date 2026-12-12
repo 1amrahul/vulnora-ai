@@ -98,7 +98,7 @@ class SafeFetcher:
         timeout: float = 10.0,
         max_bytes: int = 2_000_000,
         max_redirects: int = 5,
-        user_agent: str = "Vulnora-AI/0.1 (authorized assessment)",
+        user_agent: str = "Vulnora-AI/0.3 (authorized assessment)",
         allow_binary: bool = False,
     ) -> None:
         self.scope = scope

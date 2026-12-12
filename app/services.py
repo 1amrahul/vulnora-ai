@@ -804,13 +804,33 @@ def list_findings(
     *,
     severity: str | None = None,
     status: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[Finding]:
     query = session.query(Finding).filter(Finding.project_id == project_id)
     if severity:
         query = query.filter(Finding.severity == severity)
     if status:
         query = query.filter(Finding.status == status)
-    return query.order_by(Finding.id.desc()).all()
+    query = query.order_by(Finding.id.desc())
+    if limit is not None:
+        query = query.limit(limit).offset(offset)
+    return query.all()
+
+
+def count_findings(
+    session: Session,
+    project_id: int,
+    *,
+    severity: str | None = None,
+    status: str | None = None,
+) -> int:
+    query = session.query(Finding).filter(Finding.project_id == project_id)
+    if severity:
+        query = query.filter(Finding.severity == severity)
+    if status:
+        query = query.filter(Finding.status == status)
+    return query.count()
 
 
 def update_finding(
